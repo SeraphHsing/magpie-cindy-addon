@@ -119,6 +119,41 @@ describe("server and sync-engine integration", () => {
 
       const html = await fetch(`${base}/`).then((r) => r.text());
       expect(html).toContain("\\u003ctag>");
+
+      // Magpie sandboxed iframe (opaque Origin: "null") preflight & API requests
+      const preflight = await fetch(`${base}/api/status`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "null",
+          "Access-Control-Request-Method": "GET",
+          "Access-Control-Request-Headers": "x-cindy-addon-key",
+        },
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("null");
+      expect(preflight.headers.get("access-control-allow-headers")).toContain("x-cindy-addon-key");
+
+      const sandboxStatus = await fetch(`${base}/api/status`, {
+        headers: { Origin: "null", "x-cindy-addon-key": "test-secret-<tag>" },
+      });
+      expect(sandboxStatus.status).toBe(200);
+      expect(sandboxStatus.headers.get("access-control-allow-origin")).toBe("null");
+
+      const loopbackStatus = await fetch(`${base}/api/status`, {
+        headers: { Origin: base, "x-cindy-addon-key": "test-secret-<tag>" },
+      });
+      expect(loopbackStatus.status).toBe(200);
+      expect(loopbackStatus.headers.get("access-control-allow-origin")).toBe(base);
+
+      const evilApi = await fetch(`${base}/api/status`, {
+        headers: { Origin: "https://evil.example", "x-cindy-addon-key": "test-secret-<tag>" },
+      });
+      expect(evilApi.status).toBe(403);
+
+      const evilPage = await fetch(`${base}/`, {
+        headers: { Origin: "https://evil.example" },
+      });
+      expect(evilPage.status).toBe(403);
     } finally {
       process.env.CINDY_ADDON_STATE_DIR = prevState;
       process.env.PAGE_KEY = prevKey;

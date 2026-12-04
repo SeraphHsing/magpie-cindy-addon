@@ -15,15 +15,36 @@
     return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
   }
 
+  let keyAccepted = false;
+  let reloading = false;
+  function reloadForKey() {
+    if (reloading) return true;
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has("reauth") && !keyAccepted) return false;
+      u.searchParams.set("reauth", String(Date.now()));
+      reloading = true;
+      location.replace(u.href);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function api(url, opts = {}) {
+    const headers = {
+      "x-cindy-addon-key": KEY,
+      ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(opts.headers || {}),
+    };
     const res = await fetch(url, {
       ...opts,
-      headers: {
-        "Content-Type": "application/json",
-        "x-cindy-addon-key": KEY,
-        ...(opts.headers || {}),
-      },
+      headers,
     });
+    if (res.status === 401 && reloadForKey()) {
+      return new Promise(() => {});
+    }
+    if (res.ok) keyAccepted = true;
     const data = await res.json();
     if (!res.ok && !data.error) {
       throw new Error(`HTTP ${res.status}`);

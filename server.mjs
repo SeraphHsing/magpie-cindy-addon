@@ -61,6 +61,51 @@ function constantTimeMatch(a, b) {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function setSecurityHeaders(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+}
+
+function isLoopbackOrigin(origin, boundPort) {
+  if (!boundPort) return false;
+  return (
+    origin === `http://127.0.0.1:${boundPort}` ||
+    origin === `http://localhost:${boundPort}` ||
+    origin === `http://[::1]:${boundPort}`
+  );
+}
+
+function isHostAllowed(req, listenHost, boundPort) {
+  const raw = String(req.headers.host || "").toLowerCase();
+  if (!raw) return false;
+  const m = raw.match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
+  if (!m) return false;
+  const name = m[1];
+  const port = Number(m[2] || 0);
+  if (name === "127.0.0.1" || name === "localhost" || name === "[::1]") {
+    return true;
+  }
+  if (port && boundPort && port !== boundPort) return false;
+  return listenHost !== "127.0.0.1" && name === listenHost.toLowerCase();
+}
+
+function applyCors(req, res, boundPort) {
+  const origin = req.headers.origin;
+  const allow = (value) => {
+    res.setHeader("Access-Control-Allow-Origin", value);
+    res.setHeader("Vary", "Origin");
+    return true;
+  };
+  // Magpie renders plugin pages inside a sandboxed iframe (opaque Origin: "null").
+  if (origin === undefined || origin === "null") {
+    return allow("null");
+  }
+  if (isLoopbackOrigin(origin, boundPort)) {
+    return allow(origin);
+  }
+  return false;
+}
+
 async function probeExistingService(host, port) {
   try {
     const res = await fetch(`http://${host}:${port}/api/health`, {
@@ -90,14 +135,42 @@ export async function startServer(rawOptions = {}) {
 
   const server = http.createServer(async (req, res) => {
     try {
-      const url = new URL(req.url || "/", `http://${host}:${config.port}`);
-      const p = url.pathname;
-
-      if (p === "/api/health" && req.method === "GET") {
-        return sendJson(res, 200, { ok: true, app: APP_ID, machineId: config.machineId });
+      setSecurityHeaders(res);
+      const addr = server.address();
+      const activePort = (typeof addr === "object" && addr?.port) || config.port;
+      if (!isHostAllowed(req, host, activePort)) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("invalid host");
+        return;
       }
 
+      const url = new URL(req.url || "/", `http://${host}:${activePort}`);
+      const p = url.pathname;
+
       if (p.startsWith("/api/")) {
+        if (req.method === "OPTIONS") {
+          if (!applyCors(req, res, activePort)) {
+            res.writeHead(403);
+            res.end();
+            return;
+          }
+          res.writeHead(204, {
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "x-cindy-addon-key, content-type",
+            "Access-Control-Max-Age": "86400",
+          });
+          res.end();
+          return;
+        }
+
+        if (!applyCors(req, res, activePort)) {
+          return sendJson(res, 403, { ok: false, error: "cross-origin not allowed" });
+        }
+
+        if (p === "/api/health" && req.method === "GET") {
+          return sendJson(res, 200, { ok: true, app: APP_ID, machineId: config.machineId });
+        }
+
         const supplied = req.headers["x-cindy-addon-key"];
         if (!constantTimeMatch(supplied, pageKey)) {
           return sendJson(res, 401, { ok: false, error: "unauthorized" });
@@ -151,6 +224,12 @@ export async function startServer(rawOptions = {}) {
       }
 
       if (p === "/" || p === "/index.html") {
+        const origin = req.headers.origin;
+        if (origin && origin !== "null" && !isLoopbackOrigin(origin, activePort)) {
+          res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("cross-origin not allowed");
+          return;
+        }
         let html = fs.readFileSync(path.join(STATIC_DIR, "app.html"), "utf8");
         const safeKeyLiteral = JSON.stringify(pageKey).replace(/</g, "\\u003c");
         html = html.replace(
