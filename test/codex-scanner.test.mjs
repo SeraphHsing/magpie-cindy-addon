@@ -272,6 +272,7 @@ describe("scanIsolatedCodex", () => {
         .filter((r) => r.provider === "openai")
         .map((r) => r.rid);
       expect(ridsAfter.slice(0, 2)).toEqual(ridsBefore);
+      expect(res5.records[0].served).toBe(res5.records[0].model);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

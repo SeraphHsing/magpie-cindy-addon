@@ -110,6 +110,8 @@ describe("db-extractors", () => {
       expect(aux.records.length).toBe(1);
       expect(aux.records[0].agent).toBe("cindy-aux");
       expect(aux.records[0].provider).toBe("xd");
+      expect(aux.records[0].model).toBe("deepseek/deepseek-v4-flash");
+      expect(aux.records[0].served).toBe("deepseek-v4-flash");
       expect(aux.records[0].rid).toBe("cindy:hostA:aux:aux-1");
       expect(aux.maxRecordedAt).toBe(1700000002000);
 
@@ -139,8 +141,10 @@ describe("db-extractors", () => {
       expect(sub.skipped).toBe(3);
       expect(sub.records.length).toBe(2);
       expect(sub.records[0].rid).toBe("cindy:hostA:subagent:sub-pi-orphan");
+      expect(sub.records[0].served).toBe("grok-4.7");
       expect(sub.records[0].cost).toBe(0.55);
       expect(sub.records[1].agent).toBe("agy");
+      expect(sub.records[1].served).toBe("gemini-4-hydrogen");
       expect(sub.records[1].rid).toBe("cindy:hostA:subagent:sub-acp");
     } finally {
       db.close();

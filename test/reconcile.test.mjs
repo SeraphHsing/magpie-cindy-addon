@@ -165,6 +165,7 @@ describe("reconcile Layer 2", () => {
       expect(res.committedItems).toBe(1);
       expect(res.ingest.accepted).toBe(2);
       expect(postedBatches[0][0].provider).toBe("cindy-reconcile");
+      expect(postedBatches[0][0].served).toBe("gemini-4-hydrogen");
       expect(postedBatches[0][0].cost).toBeUndefined();
     } finally {
       try {
