@@ -1,10 +1,12 @@
 import { Database } from "bun:sqlite";
+import http from "node:http";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import plugin from "../index.mjs";
 import { runLayer1Sync } from "../lib/sync-engine.mjs";
+import { startServer } from "../server.mjs";
 
 describe("server and sync-engine integration", () => {
   it("runs runLayer1Sync incrementally and preserves disabled extractor cursors on fullRescan", async () => {
@@ -121,6 +123,53 @@ describe("server and sync-engine integration", () => {
       process.env.CINDY_ADDON_STATE_DIR = prevState;
       process.env.PAGE_KEY = prevKey;
       process.env.PORT = prevPort;
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {}
+    }
+  });
+
+  it("takes over port after a previous plugin host drains and exits", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cindy-takeover-"));
+    const prevState = process.env.CINDY_ADDON_STATE_DIR;
+    process.env.CINDY_ADDON_STATE_DIR = tmp;
+    const port = 39469;
+
+    const oldHost = http.createServer((req, res) => {
+      if (req.url === "/api/health") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, app: "magpie-cindy-addon" }));
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise((r) => oldHost.listen(port, "127.0.0.1", r));
+
+    try {
+      const bound = await startServer({ port, syncIntervalSec: 3600 });
+      expect(bound).toBe(port);
+
+      // Simulate old plugin host shutting down after 200ms
+      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => oldHost.close(r));
+
+      // Wait for takeover watcher (~600ms interval)
+      let tookOver = false;
+      for (let i = 0; i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 250));
+        try {
+          const h = await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.json());
+          if (h?.ok && h?.machineId) {
+            tookOver = true;
+            break;
+          }
+        } catch {}
+      }
+      expect(tookOver).toBe(true);
+    } finally {
+      try { oldHost.close(); } catch {}
+      process.env.CINDY_ADDON_STATE_DIR = prevState;
       try {
         fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       } catch {}

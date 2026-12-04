@@ -188,36 +188,62 @@ export async function startServer(rawOptions = {}) {
     }
   });
 
-  let boundPort = config.port;
-  try {
-    await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(config.port, host, () => {
-        server.off("error", reject);
-        const addr = server.address();
-        boundPort = typeof addr === "object" && addr ? addr.port : config.port;
-        resolve();
-      });
-    });
-  } catch (err) {
-    if (err?.code === "EADDRINUSE" && (await probeExistingService(host, config.port))) {
-      return config.port;
-    }
-    throw err;
+  function startSyncTimers() {
+    const startupTimer = setTimeout(() => {
+      triggerLayer1().catch(() => {});
+    }, 2000);
+    startupTimer.unref?.();
+
+    const intervalTimer = setInterval(() => {
+      triggerLayer1().catch(() => {});
+    }, config.syncIntervalSec * 1000);
+    intervalTimer.unref?.();
   }
 
-  // Layer 1 automatic sync: short initial warmup + periodic incremental polling.
-  const startupTimer = setTimeout(() => {
-    triggerLayer1().catch(() => {});
-  }, 2000);
-  startupTimer.unref?.();
+  function tryListen() {
+    return new Promise((resolve, reject) => {
+      const onErr = (err) => reject(err);
+      server.once("error", onErr);
+      server.listen(config.port, host, () => {
+        server.off("error", onErr);
+        const addr = server.address();
+        resolve(typeof addr === "object" && addr ? addr.port : config.port);
+      });
+    });
+  }
 
-  const intervalTimer = setInterval(() => {
-    triggerLayer1().catch(() => {});
-  }, config.syncIntervalSec * 1000);
-  intervalTimer.unref?.();
-
-  return boundPort;
+  let boundPort = config.port;
+  try {
+    boundPort = await tryListen();
+    console.log(`[magpie-cindy-addon] listening on http://${host}:${boundPort}`);
+    startSyncTimers();
+    return boundPort;
+  } catch (err) {
+    if (err?.code !== "EADDRINUSE" || !(await probeExistingService(host, config.port))) {
+      throw err;
+    }
+    // During Magpie plugin-host restarts, the previous host may still be draining for ~2s.
+    // Reuse immediately so init doesn't stall, and watch to take over once it exits.
+    console.log(`[magpie-cindy-addon] reusing http://${host}:${config.port}; watching for takeover`);
+    let takingOver = false;
+    const watch = setInterval(async () => {
+      if (takingOver) return;
+      takingOver = true;
+      try {
+        if (await probeExistingService(host, config.port)) return;
+        const port = await tryListen();
+        clearInterval(watch);
+        console.log(`[magpie-cindy-addon] took over http://${host}:${port}`);
+        startSyncTimers();
+      } catch {
+        // Still busy or shutting down; retry on next tick.
+      } finally {
+        takingOver = false;
+      }
+    }, 600);
+    watch.unref?.();
+    return config.port;
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
