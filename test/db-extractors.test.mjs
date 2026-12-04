@@ -109,7 +109,7 @@ describe("db-extractors", () => {
       expect(aux.skippedGateway).toBe(1);
       expect(aux.records.length).toBe(1);
       expect(aux.records[0].agent).toBe("cindy-aux");
-      expect(aux.records[0].provider).toBe("xd");
+      expect(aux.records[0].provider).toBe("cindy");
       expect(aux.records[0].model).toBe("deepseek/deepseek-v4-flash");
       expect(aux.records[0].served).toBe("deepseek-v4-flash");
       expect(aux.records[0].rid).toBe("cindy:hostA:aux:aux-1");
@@ -129,6 +129,7 @@ describe("db-extractors", () => {
 
       const aux3 = extractAuxiliaryReceipts({ db, machineId: "hostA", afterRecordedAt: aux.nextCursor });
       expect(aux3.records.length).toBe(1);
+      expect(aux3.records[0].provider).toBe("cindy");
       expect(aux3.records[0].rid).toBe("cindy:hostA:aux:aux-0-same-ms");
 
       const sub = extractSubagentRuns({
@@ -140,6 +141,7 @@ describe("db-extractors", () => {
       });
       expect(sub.skipped).toBe(3);
       expect(sub.records.length).toBe(2);
+      expect(sub.records[0].provider).toBe("xai-33334444");
       expect(sub.records[0].rid).toBe("cindy:hostA:subagent:sub-pi-orphan");
       expect(sub.records[0].served).toBe("grok-4.7");
       expect(sub.records[0].cost).toBe(0.55);
