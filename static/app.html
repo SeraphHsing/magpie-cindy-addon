@@ -31,7 +31,7 @@
         <span class="meta" id="cardGateway">探测中…</span>
       </article>
       <article class="card">
-        <span class="label">Layer 1 自动累计</span>
+        <span class="label">Layer 1 同步累计</span>
         <strong class="val" id="cardAccepted">0</strong>
         <span class="meta" id="cardSyncTime">尚未运行</span>
       </article>
@@ -64,6 +64,14 @@
       </div>
 
       <div id="l2Banner" class="banner" hidden></div>
+
+      <div id="l2Confirm" class="confirm-bar" hidden>
+        <span id="l2ConfirmText"></span>
+        <div class="confirm-actions">
+          <button id="btnConfirmCommit" class="btn danger">确认执行写入</button>
+          <button id="btnCancelCommit" class="btn secondary">取消</button>
+        </div>
+      </div>
 
       <div class="table-wrap">
         <table>

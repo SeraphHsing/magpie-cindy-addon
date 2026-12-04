@@ -4,6 +4,7 @@
 
   let l2Items = [];
   const selected = new Set();
+  let busy = false;
 
   function fmtNum(n) {
     return Number(n || 0).toLocaleString();
@@ -66,7 +67,21 @@
   function updateCommitBtn() {
     const btn = $("btnCommitL2");
     btn.textContent = `确认写入选中项 (${selected.size})`;
-    btn.disabled = selected.size === 0;
+    btn.disabled = busy || selected.size === 0;
+  }
+
+  function hideCommitConfirm() {
+    const bar = $("l2Confirm");
+    if (bar) bar.hidden = true;
+  }
+
+  function setBusy(flag) {
+    busy = Boolean(flag);
+    for (const id of ["btnDryL1", "btnSyncL1", "btnRescanL1", "btnPreviewL2", "btnRefresh"]) {
+      const el = $(id);
+      if (el) el.disabled = busy;
+    }
+    updateCommitBtn();
   }
 
   function renderL2Rows() {
@@ -94,6 +109,7 @@
       chk.addEventListener("change", () => {
         if (chk.checked) selected.add(item.key);
         else selected.delete(item.key);
+        hideCommitConfirm();
         updateCommitBtn();
       });
       tdChk.appendChild(chk);
@@ -141,11 +157,10 @@
       const { config, state } = s;
       $("cardMachine").textContent = config.machineId;
       $("cardGateway").textContent = state.gatewayUrl || "等待首次探测";
-      $("cardAccepted").textContent =
-        `已写入 ${fmtNum(state.totals.accepted)} / 去重 ${fmtNum(state.totals.duplicates)}`;
+      $("cardAccepted").textContent = `已写入 ${fmtNum(state.totals.accepted)} 条`;
       $("cardSyncTime").textContent = state.lastError
         ? `上次错误: ${state.lastError}`
-        : `最近成功: ${fmtTime(state.lastSuccessAt)}`;
+        : `上次: 新增 ${fmtNum(state.totals.lastBatchAccepted ?? 0)} / 去重 ${fmtNum(state.totals.lastBatchDuplicates ?? 0)} · ${fmtTime(state.lastSuccessAt)}`;
       $("cardDbs").textContent = `${config.dbFiles.length} 个库 / ${config.syncIntervalSec}s`;
       $("cardCindyDir").textContent = config.cindyDir;
 
@@ -176,6 +191,8 @@
   }
 
   async function runLayer1({ dryRun = false, fullRescan = false } = {}) {
+    if (busy) return;
+    setBusy(true);
     setBanner(dryRun ? "正在执行 Layer 1 只读预检…" : "正在执行 Layer 1 同步…", true);
     try {
       const res = await api("./api/layer1/sync", {
@@ -196,11 +213,18 @@
       await refreshStatus();
     } catch (err) {
       setBanner(`Layer 1 请求异常：${err.message}`, false);
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function previewLayer2() {
-    setBanner("正在拉取本机 Magpie 账本并与 Cindy daily_model_usage 对比…", true);
+  async function previewLayer2({ keepBanner = false } = {}) {
+    if (busy) return;
+    setBusy(true);
+    hideCommitConfirm();
+    if (!keepBanner) {
+      setBanner("正在拉取本机 Magpie 账本并与 Cindy daily_model_usage 对比…", true);
+    }
     try {
       const res = await api("./api/layer2/preview", { method: "GET" });
       if (!res.ok) {
@@ -217,21 +241,32 @@
       const truncNote = res.ledgerTruncated
         ? "（警告：本机账本超过 30 万行上限，已截断，请调大抓取上限后再提交）"
         : "";
-      setBanner(
-        `Dry-Run 完成：发现 ${res.summary.gapRows} 项待确认差额（未写入任何记录）${truncNote}`,
-        !res.ledgerTruncated,
-      );
+      if (!keepBanner) {
+        setBanner(
+          `Dry-Run 完成：发现 ${res.summary.gapRows} 项待确认差额（未写入任何记录）${truncNote}`,
+          !res.ledgerTruncated,
+        );
+      }
     } catch (err) {
       setBanner(`Layer 2 对比异常：${err.message}`, false);
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function commitLayer2() {
-    if (selected.size === 0) return;
+  function requestCommitConfirm() {
+    if (busy || selected.size === 0) return;
+    // Sandboxed iframes without allow-modals silently block window.confirm().
+    $("l2ConfirmText").textContent =
+      `确定要把选中的 ${selected.size} 项按日差额写入本机 Magpie 账本（usage.jsonl）吗？`;
+    $("l2Confirm").hidden = false;
+  }
+
+  async function executeCommitLayer2() {
+    if (busy || selected.size === 0) return;
     const count = selected.size;
-    if (!confirm(`确定要把选中的 ${count} 项按日差额写入本机 Magpie 账本（usage.jsonl）吗？`)) {
-      return;
-    }
+    hideCommitConfirm();
+    setBusy(true);
     setBanner(`正在写入选中的 ${count} 项日差额…`, true);
     try {
       const res = await api("./api/layer2/commit", {
@@ -250,23 +285,29 @@
         true,
       );
       await refreshStatus();
-      await previewLayer2();
+      setBusy(false);
+      await previewLayer2({ keepBanner: true });
     } catch (err) {
       setBanner(`Layer 2 提交异常：${err.message}`, false);
+    } finally {
+      setBusy(false);
     }
   }
 
   $("btnDryL1").addEventListener("click", () => runLayer1({ dryRun: true, fullRescan: true }));
   $("btnSyncL1").addEventListener("click", () => runLayer1({ dryRun: false, fullRescan: false }));
   $("btnRescanL1").addEventListener("click", () => runLayer1({ dryRun: false, fullRescan: true }));
-  $("btnPreviewL2").addEventListener("click", previewLayer2);
-  $("btnCommitL2").addEventListener("click", commitLayer2);
+  $("btnPreviewL2").addEventListener("click", () => previewLayer2());
+  $("btnCommitL2").addEventListener("click", requestCommitConfirm);
+  $("btnConfirmCommit").addEventListener("click", executeCommitLayer2);
+  $("btnCancelCommit").addEventListener("click", hideCommitConfirm);
   $("btnRefresh").addEventListener("click", refreshStatus);
   $("chkAllL2").addEventListener("change", (e) => {
     selected.clear();
     if (e.target.checked) {
       for (const item of l2Items) selected.add(item.key);
     }
+    hideCommitConfirm();
     renderL2Rows();
   });
 

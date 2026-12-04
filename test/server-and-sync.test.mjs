@@ -63,10 +63,18 @@ describe("server and sync-engine integration", () => {
       expect(r1.ingest.accepted).toBe(1);
       expect(posted.length).toBe(1);
 
+      const s1 = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+      expect(s1.totals.lastBatchAccepted).toBe(1);
+      expect(s1.totals.lastBatchDuplicates).toBe(0);
+
       // Incremental pass emits 0
       const r2 = await runLayer1Sync(baseCfg, { fetchImpl: mockFetch });
       expect(r2.ok).toBe(true);
       expect(r2.breakdown.total).toBe(0);
+
+      const s2 = JSON.parse(fs.readFileSync(path.join(stateDir, "state.json"), "utf8"));
+      expect(s2.totals.lastBatchAccepted).toBe(0);
+      expect(s2.totals.lastBatchDuplicates).toBe(0);
 
       // fullRescan with enableAuxiliary=false must NOT wipe saved aux cursor
       const r3 = await runLayer1Sync({ ...baseCfg, enableAuxiliary: false }, { fullRescan: true, fetchImpl: mockFetch });

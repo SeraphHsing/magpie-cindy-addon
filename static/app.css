@@ -79,6 +79,14 @@ body {
 .banner.ok { border-color: var(--ok); color: var(--ok); }
 .banner.bad { border-color: var(--bad); color: var(--bad); }
 
+.confirm-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bad);
+  background: rgba(220, 38, 38, 0.08); margin-bottom: 10px; font-size: 12.5px;
+}
+.confirm-bar[hidden] { display: none; }
+.confirm-actions { display: flex; gap: 8px; align-items: center; }
+
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
