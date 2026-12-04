@@ -135,6 +135,9 @@
   async function refreshStatus() {
     try {
       const s = await api("./api/status", { method: "GET" });
+      if (!s?.ok || !s.config || !s.state) {
+        throw new Error(s?.error || "状态响应无效");
+      }
       const { config, state } = s;
       $("cardMachine").textContent = config.machineId;
       $("cardGateway").textContent = state.gatewayUrl || "等待首次探测";

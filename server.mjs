@@ -173,6 +173,9 @@ export async function startServer(rawOptions = {}) {
 
         const supplied = req.headers["x-cindy-addon-key"];
         if (!constantTimeMatch(supplied, pageKey)) {
+          console.warn(
+            `[magpie-cindy-addon] 401 ${req.method} ${p} origin=${req.headers.origin || "-"} hasKey=${supplied ? "yes" : "no"}`,
+          );
           return sendJson(res, 401, { ok: false, error: "unauthorized" });
         }
 
