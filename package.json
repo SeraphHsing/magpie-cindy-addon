@@ -1,0 +1,84 @@
+{
+  "name": "magpie-cindy-addon",
+  "version": "0.1.0",
+  "description": "Backfill and continuously sync Cindy local usage (isolated Codex homes, auxiliary receipts, non-gateway subagents, and manual daily gap reconciliation) into Magpie's native ledger.",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "server.mjs",
+    "lib",
+    "page",
+    "static",
+    "panel",
+    "README.md"
+  ],
+  "scripts": {
+    "start": "bun run server.mjs",
+    "test": "bun test",
+    "pack:tgz": "bun run scripts/pack.mjs"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-page",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "cindy",
+    "usage"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SeraphHsing/magpie-cindy-addon.git"
+  },
+  "homepage": "https://github.com/SeraphHsing/magpie-cindy-addon#readme",
+  "bugs": {
+    "url": "https://github.com/SeraphHsing/magpie-cindy-addon/issues"
+  },
+  "magpie": {
+    "name": "Cindy Usage Sync",
+    "summary": {
+      "en": "Backfills and syncs Cindy's missing local usage (isolated codex-home/codex-accounts, auxiliary receipts, non-gateway subagent runs) into Magpie automatically, with manual Dry-Run daily gap reconciliation against daily_model_usage.",
+      "zh": "自动补全并持续同步 Cindy 遗漏的本机用量（隔离 codex-home / codex-accounts、辅助回执 auxiliary_usage_receipts、非网关子代理 subagent_runs），并提供手动 Dry-Run 按日差额核对与补录。"
+    },
+    "page": {
+      "title": "Cindy Usage Sync",
+      "titles": {
+        "en": "Cindy Usage Sync",
+        "zh": "Cindy 用量同步"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "service": {
+        "port": 3468,
+        "option": "port"
+      }
+    },
+    "panels": [
+      {
+        "slot": "usage",
+        "title": "Cindy Sync Summary",
+        "titles": {
+          "en": "Cindy Sync Summary",
+          "zh": "Cindy 补录概览"
+        },
+        "file": "panel/usage-panel.html"
+      }
+    ],
+    "permissions": [
+      "usage:summary",
+      "usage:day"
+    ],
+    "options": {
+      "port": 3468,
+      "syncIntervalSec": 300,
+      "enableCodexIsolated": true,
+      "enableAuxiliary": true,
+      "enableSubagentRuns": true,
+      "dailyGapThresholdTokens": 1000,
+      "cindyDir": "",
+      "gateway": ""
+    }
+  }
+}

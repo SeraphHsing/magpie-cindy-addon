@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cindy 用量同步控制台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>Cindy 用量同步控制台</h1>
+        <p class="sub">Layer 1 自动精确补录（隔离 Codex / 辅助回执 / 非网关子代理） + Layer 2 手动按日核对兜底</p>
+      </div>
+      <div class="actions">
+        <button id="btnDryL1" class="btn secondary">Dry-Run 预检 Layer 1</button>
+        <button id="btnSyncL1" class="btn primary">立即增量同步</button>
+        <button id="btnRescanL1" class="btn warn">全量幂等重扫</button>
+      </div>
+    </header>
+
+    <section class="cards" id="summaryCards">
+      <article class="card">
+        <span class="label">本机标识 / 网关</span>
+        <strong class="val mono" id="cardMachine">-</strong>
+        <span class="meta" id="cardGateway">探测中…</span>
+      </article>
+      <article class="card">
+        <span class="label">Layer 1 自动累计</span>
+        <strong class="val" id="cardAccepted">0</strong>
+        <span class="meta" id="cardSyncTime">尚未运行</span>
+      </article>
+      <article class="card">
+        <span class="label">Cindy 本地库 / 扫描间隔</span>
+        <strong class="val" id="cardDbs">-</strong>
+        <span class="meta" id="cardCindyDir">-</span>
+      </article>
+      <article class="card">
+        <span class="label">Layer 2 待核对日差额</span>
+        <strong class="val" id="cardGapCount">-</strong>
+        <span class="meta" id="cardGapTokens">点击下方按钮执行 Dry-Run 对比</span>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Layer 2：按日模型差额对账（只读预览 &rarr; 人工确认补录）</h2>
+          <p class="hint">对比 Cindy <code>daily_model_usage</code> 与本机 Magpie 账本（<code>?computer=this</code>，不受 WebDAV 对端同步干扰）。默认由 Magpie 统一定价。</p>
+        </div>
+        <div class="panel-tools">
+          <label class="chk">
+            <input type="checkbox" id="chkUseCindyCost">
+            <span>透传 Cindy USD 金额（有记录时）</span>
+          </label>
+          <button id="btnPreviewL2" class="btn secondary">Dry-Run 对比差额</button>
+          <button id="btnCommitL2" class="btn danger" disabled>确认写入选中项 (0)</button>
+        </div>
+      </div>
+
+      <div id="l2Banner" class="banner" hidden></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" id="chkAllL2"></th>
+              <th>日期</th>
+              <th>Agent</th>
+              <th>模型</th>
+              <th class="num">Cindy Tokens</th>
+              <th class="num">Magpie 本机已有</th>
+              <th class="num">净缺口 (In / Out / CacheR)</th>
+              <th class="num">Cindy USD</th>
+            </tr>
+          </thead>
+          <tbody id="l2Body">
+            <tr><td colspan="8" class="empty">点击「Dry-Run 对比差额」拉取当前本机账本并计算缺口。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>运行日志与预检输出</h2>
+        <button id="btnRefresh" class="btn secondary">刷新状态</button>
+      </div>
+      <pre id="previewDump" class="dump" hidden></pre>
+      <ul id="logList" class="logs"></ul>
+    </section>
+  </div>
+
+  <script>__MAGPIE_CINDY_KEY_SLOT__</script>
+  <script src="app.js" defer></script>
+</body>
+</html>
